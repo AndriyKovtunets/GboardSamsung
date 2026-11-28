@@ -1,3 +1,9 @@
+## [4.18.1](https://github.com/vortexnode/GboardSamsung/compare/v4.18.0...v4.18.1) (2026-11-28)
+
+### 🐛 Bug Fixes
+
+* стабилизирована работа кнопки Backspace в буфере обмена ([#42](https://github.com/vortexnode/GboardSamsung/issues/42)) ([24e8731](https://github.com/vortexnode/GboardSamsung/commit/24e873178fd0d800e002be4a8c1b6ca1b52197ac))
+
 ## [4.18.0](https://github.com/vortexnode/GboardSamsung/compare/v4.17.1...v4.18.0) (2026-11-28)
 
 ### ✨ New Features
