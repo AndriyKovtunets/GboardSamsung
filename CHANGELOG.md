@@ -1,3 +1,9 @@
+## [4.18.0](https://github.com/vortexnode/GboardSamsung/compare/v4.17.1...v4.18.0) (2026-11-28)
+
+### ✨ New Features
+
+* локализация Патчей на 20 языков, кнопка Backspace в буфере обмена, индикатор новинок на главной вкладке Патчи, раздел поддержки и окно «Что нового?» ([#40](https://github.com/vortexnode/GboardSamsung/issues/40)) ([16739fb](https://github.com/vortexnode/GboardSamsung/commit/16739fb5830344cbf60328a050d1948c45337c0f))
+
 ## [4.17.1](https://github.com/vortexnode/GboardSamsung/compare/v4.17.0...v4.17.1) (2026-11-24)
 
 ### 🐛 Bug Fixes
