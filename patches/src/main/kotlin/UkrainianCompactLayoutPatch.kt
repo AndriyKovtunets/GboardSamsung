@@ -8,8 +8,14 @@ import org.w3c.dom.Element
 val ukrainianCompactLayoutPatch = resourcePatch(
     name = "Compact Ukrainian layout (11-11-9)",
     description = "Moves ї, ґ, ' under long-press of і, г, я and switches the grid from 12-12-10 to 11-11-9 without empty gaps.",
+    default = false,
 ) {
-    compatibleWith(Compatibility("com.google.android.inputmethod.latin"))
+    compatibleWith(
+        Compatibility(
+            name = "Gboard",
+            packageName = "com.google.android.inputmethod.latin",
+        )
+    )
 
     execute {
         val xmlDir = get("res/xml")
