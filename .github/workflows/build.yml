@@ -6,7 +6,7 @@ on:
     branches: [ main, master ]
 
 permissions:
-  contents: write
+  contents: read
   packages: read
 
 jobs:
@@ -19,20 +19,29 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build patches bundle
+      - name: Build Android patches bundle (with DEX)
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x gradlew
-          ./gradlew assemble -Pgpr.user="${{ github.actor }}" -Pgpr.key="${{ secrets.GITHUB_TOKEN }}"
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+          ./gradlew :patches:buildAndroid -Pgpr.user="${{ github.actor }}" -Pgpr.key="${{ secrets.GITHUB_TOKEN }}" || {
+            echo "=== Available :patches tasks ==="
+            ./gradlew :patches:tasks --all -Pgpr.user="${{ github.actor }}" -Pgpr.key="${{ secrets.GITHUB_TOKEN }}" | grep -iE "android|dex|mpp|bundle|assemble|build"
+            exit 1
+          }
+          echo "=== Verifying DEX inside .mpp ==="
+          for f in patches/build/libs/*.mpp; do
+            case "$f" in *-sources.mpp|*-javadoc.mpp) continue ;; esac
+            echo "Checking $f:"
+            unzip -l "$f" | grep -E "classes.*\.dex"
+          done
+      - name: Upload compiled bundle
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: v1.0.0-custom
-          name: Custom Gboard Bundle
-          files: |
+          name: gboard-custom-bundle
+          path: |
             patches/build/libs/*.mpp
             !patches/build/libs/*-sources.mpp
             !patches/build/libs/*-javadoc.mpp
