@@ -6,7 +6,7 @@ on:
     branches: [ main, master ]
 
 permissions:
-  contents: read
+  contents: write
   packages: read
 
 jobs:
@@ -27,11 +27,12 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assemble -Pgpr.user="${{ github.actor }}" -Pgpr.key="${{ secrets.GITHUB_TOKEN }}"
-      - name: Upload compiled bundle
-        uses: actions/upload-artifact@v4
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: gboard-custom-bundle
-          path: |
+          tag_name: v1.0.0-custom
+          name: Custom Gboard Bundle
+          files: |
             patches/build/libs/*.mpp
             !patches/build/libs/*-sources.mpp
             !patches/build/libs/*-javadoc.mpp
