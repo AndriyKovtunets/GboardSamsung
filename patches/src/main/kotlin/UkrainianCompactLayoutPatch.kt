@@ -7,7 +7,7 @@ import org.w3c.dom.Element
 @Suppress("unused")
 val ukrainianCompactLayoutPatch = resourcePatch(
     name = "Compact Ukrainian layout (11-11-9)",
-    description = "Moves ї, ґ, ' under long-press of і, г, я and switches the grid from 12-12-10 to 11-11-9 without empty gaps.",
+    description = "Moves ї, ґ, ' under long-press of і, г, я and switches the Ukrainian grid from 12-12-10 to 11-11-9 without empty gaps (Gboard 18.5.4).",
     default = false,
 ) {
     compatibleWith(
@@ -18,134 +18,107 @@ val ukrainianCompactLayoutPatch = resourcePatch(
     )
 
     execute {
-        val xmlDir = get("res/xml")
-        if (!xmlDir.exists()) return@execute
+        // 1. Перемикаємо сітку української клавіатури (12-12-10 -> 11-11-9),
+        //    підказки цифр на верхньому ряді та сітку з увімкненим цифровим рядом
+        val layoutReplacements = mapOf(
+            "@layout/layout_0x7f0e0442" to "@layout/layout_0x7f0e0416", // normal 11-11-9
+            "@layout/layout_0x7f0e0443" to "@layout/layout_0x7f0e0418", // split 11-11-9
+            "@layout/layout_0x7f0e0464" to "@layout/layout_0x7f0e042e", // tablet 11-11-9
+        )
+        val includeReplacements = mapOf(
+            "@xml/xml_0x7f170caf" to "@xml/xml_0x7f170cae", // secondary digits 1-0 on D01..D10
+            "@xml/xml_0x7f17078a" to "@xml/xml_0x7f17076e", // number row 11-11-9
+        )
 
+        var mainDefChanges = 0
+        document("res/xml/xml_0x7f1708eb.xml").use { doc ->
+            val views = doc.getElementsByTagName("view")
+            for (i in 0 until views.length) {
+                val el = views.item(i) as? Element ?: continue
+                val replacement = layoutReplacements[el.getAttribute("layout")]
+                if (replacement != null) {
+                    el.setAttribute("layout", replacement)
+                    mainDefChanges++
+                }
+            }
+
+            val includes = doc.getElementsByTagName("include")
+            for (i in 0 until includes.length) {
+                val el = includes.item(i) as? Element ?: continue
+                val replacement = includeReplacements[el.getAttribute("href")]
+                if (replacement != null) {
+                    el.setAttribute("href", replacement)
+                    mainDefChanges++
+                }
+            }
+        }
+        check(mainDefChanges == 5) {
+            "Expected 5 replacements in res/xml/xml_0x7f1708eb.xml, but applied $mainDefChanges."
+        }
+
+        // 2. Додаємо ї, ґ, ' у long-press для і, г, я (першими у списку)
+        //    та переносимо г / Г у softkey_list із підтримкою long_press_data
         val longPressAdditions = mapOf(
             "і" to "ї",
             "І" to "Ї",
             "г" to "ґ",
             "Г" to "Ґ",
             "я" to "'",
-            "Я" to "'"
+            "Я" to "'",
         )
+        val updatedPressKeys = mutableSetOf<String>()
 
-        val rightmostSlotsToRemove = setOf(
-            "@id/key_pos_0_11", // Ї
-            "@id/key_pos_1_11", // '
-            "@id/key_pos_2_10"  // Ґ
-        )
+        document("res/xml/xml_0x7f1711cd.xml").use { doc ->
+            val softkeyLists = doc.getElementsByTagName("softkey_list")
+            val longPressList = (0 until softkeyLists.length)
+                .mapNotNull { softkeyLists.item(it) as? Element }
+                .firstOrNull { it.getAttribute("template_id") == "@id/id_0x7f0b2682" }
+                ?: error("Long-press softkey_list (@id/id_0x7f0b2682) not found in res/xml/xml_0x7f1711cd.xml")
 
-        val keyIdsToRemove = setOf(
-            "softkey_cyrillic_small_letter_yi",
-            "softkey_cyrillic_capital_letter_yi",
-            "softkey_cyrillic_small_letter_ghe_with_upturn",
-            "softkey_cyrillic_capital_letter_ghe_with_upturn",
-            "softkey_apostrophe"
-        )
+            val allSoftkeysNodeList = doc.getElementsByTagName("softkey")
+            val allSoftkeys = (0 until allSoftkeysNodeList.length)
+                .mapNotNull { allSoftkeysNodeList.item(it) as? Element }
 
-        // 1. Додаємо ї, ґ, ' у long-press для і, г, я
-        xmlDir.listFiles { _, name ->
-            name.contains("softkeys") && name.contains("uk") && name.endsWith(".xml")
-        }?.forEach { file ->
-            document("res/xml/${file.name}").use { doc ->
-                val softkeys = doc.getElementsByTagName("softkey")
-                for (i in 0 until softkeys.length) {
-                    val softkey = softkeys.item(i) as? Element ?: continue
+            for (softkey in allSoftkeys) {
+                val pressData = softkey.getAttribute("press_data")
+                val addition = longPressAdditions[pressData] ?: continue
 
-                    // Варіант А: шаблонні клавіші з <param name="press_data" .../>
-                    val params = softkey.getElementsByTagName("param")
-                    var pressDataValue: String? = null
-                    var longPressParam: Element? = null
+                if (softkey.parentNode !== longPressList) {
+                    longPressList.appendChild(softkey)
+                }
 
-                    for (j in 0 until params.length) {
-                        val param = params.item(j) as? Element ?: continue
-                        when (param.getAttribute("name")) {
-                            "press_data" -> pressDataValue = param.getAttribute("value")
-                            "long_press_data" -> longPressParam = param
-                        }
-                    }
+                val currentLongPress = softkey.getAttribute("long_press_data")
+                val newLongPress = when {
+                    currentLongPress.isNullOrEmpty() -> addition
+                    currentLongPress.split(",").contains(addition) -> currentLongPress
+                    else -> "$addition,$currentLongPress"
+                }
+                softkey.setAttribute("long_press_data", newLongPress)
+                updatedPressKeys.add(pressData)
+            }
+        }
+        check(updatedPressKeys.size == longPressAdditions.size) {
+            "Expected to update ${longPressAdditions.size} softkeys in xml_0x7f1711cd.xml, updated: $updatedPressKeys"
+        }
 
-                    val additionFromParam = longPressAdditions[pressDataValue]
-                    if (additionFromParam != null) {
-                        if (longPressParam != null) {
-                            val current = longPressParam.getAttribute("value")
-                            if (!current.contains(additionFromParam)) {
-                                longPressParam.setAttribute("value", "$additionFromParam,$current")
-                            }
-                        } else {
-                            val newParam = doc.createElement("param").apply {
-                                setAttribute("name", "long_press_data")
-                                setAttribute("value", additionFromParam)
-                            }
-                            softkey.appendChild(newParam)
-                        }
-                        continue
-                    }
+        // 3. Прибираємо прив'язку видалених крайніх правих клавіш (Ї -> D12, ' -> C12, Ґ -> B10)
+        val slotsToRemove = setOf("@id/D12", "@id/C12", "@id/B10")
+        var removedMappings = 0
 
-                    // Варіант Б: прямі клавіші з <action type="PRESS" data="..." />
-                    val actions = softkey.getElementsByTagName("action")
-                    var pressActionData: String? = null
-                    var longPressAction: Element? = null
+        document("res/xml/xml_0x7f170e9d.xml").use { doc ->
+            val mappingsNodeList = doc.getElementsByTagName("mapping")
+            val mappings = (0 until mappingsNodeList.length)
+                .mapNotNull { mappingsNodeList.item(it) as? Element }
 
-                    for (j in 0 until actions.length) {
-                        val action = actions.item(j) as? Element ?: continue
-                        when (action.getAttribute("type")) {
-                            "PRESS" -> pressActionData = action.getAttribute("data")
-                            "LONG_PRESS" -> longPressAction = action
-                        }
-                    }
-
-                    val additionFromAction = longPressAdditions[pressActionData]
-                    if (additionFromAction != null) {
-                        if (longPressAction != null) {
-                            val current = longPressAction.getAttribute("data")
-                            if (!current.contains(additionFromAction)) {
-                                longPressAction.setAttribute("data", "$additionFromAction,$current")
-                            }
-                        } else {
-                            val newAction = doc.createElement("action").apply {
-                                setAttribute("type", "LONG_PRESS")
-                                setAttribute("data", additionFromAction)
-                                setAttribute("intention", "COMMIT")
-                                setAttribute("popup_layout", "@attr/PopupBubbleRectangularLayout")
-                            }
-                            softkey.appendChild(newAction)
-                        }
-                    }
+            for (mapping in mappings) {
+                if (mapping.getAttribute("view_id") in slotsToRemove) {
+                    mapping.parentNode?.removeChild(mapping)
+                    removedMappings++
                 }
             }
         }
-
-        // 2. Видаляємо крайні праві слоти та мапінг клавіш Ї, ', Ґ
-        xmlDir.listFiles { _, name ->
-            name.contains("keymapping") && name.contains("uk") && name.endsWith(".xml")
-        }?.forEach { file ->
-            document("res/xml/${file.name}").use { doc ->
-                val mappings = doc.getElementsByTagName("mapping")
-                val toDelete = mutableListOf<Element>()
-
-                for (i in 0 until mappings.length) {
-                    val mapping = mappings.item(i) as? Element ?: continue
-                    val viewId = mapping.getAttribute("view_id")
-                    val keyId = mapping.getAttribute("key_id")
-
-                    if (viewId in rightmostSlotsToRemove || keyIdsToRemove.any { keyId.endsWith(it) }) {
-                        toDelete.add(mapping)
-                    }
-                }
-                toDelete.forEach { it.parentNode?.removeChild(it) }
-            }
-        }
-
-        // 3. Перемикаємо сітку української клавіатури з 12_12_10 на 11_11_9
-        xmlDir.listFiles { _, name ->
-            name.contains("uk") && name.endsWith(".xml")
-        }?.forEach { file ->
-            val content = file.readText()
-            if (content.contains("12_12_10")) {
-                file.writeText(content.replace("12_12_10", "11_11_9"))
-            }
+        check(removedMappings >= 6) {
+            "Expected to remove at least 6 mappings in res/xml/xml_0x7f170e9d.xml, removed: $removedMappings"
         }
     }
 }
